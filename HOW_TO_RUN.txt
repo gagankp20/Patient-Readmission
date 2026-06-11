@@ -1,0 +1,247 @@
+============================================================
+  ClinicalPulse — Exact Setup & Run Guide
+  (Updated for Real Data Pipeline: Kaggle + MTSamples)
+============================================================
+
+PREREQUISITES
+─────────────
+  - Python 3.10 or 3.11 installed (recommended)
+  - pip available in your terminal
+  - ~3 GB free disk space (packages + Kaggle data + embedding model)
+  - Internet connection (required for first run — downloads real data)
+  - Free Kaggle account (for dataset download)
+
+
+STEP 1 — Open Terminal in the Project Folder
+─────────────────────────────────────────────
+  Navigate to the ClinicalPulse folder:
+
+    cd "d:\projects\analytics\Healthcare Project\ClinicalPulse"
+
+  (In VSCode: open the integrated terminal with Ctrl+` and run the cd command)
+
+
+STEP 2 — Create a Virtual Environment (Recommended)
+─────────────────────────────────────────────────────
+  python -m venv venv
+
+  Activate it:
+    Windows CMD:        venv\Scripts\activate
+    Windows PowerShell: venv\Scripts\Activate.ps1
+    Mac/Linux:          source venv/bin/activate
+
+  You should see (venv) at the start of your terminal prompt.
+
+
+STEP 3 — Install Dependencies
+───────────────────────────────
+  pip install -r requirements.txt
+
+  This installs ~28 packages including pandas, xgboost, shap,
+  chromadb, langchain, sentence-transformers, streamlit,
+  kaggle, and beautifulsoup4.
+  Takes 3-5 minutes on first run.
+
+
+STEP 4 — Set Up Kaggle API Key (REQUIRED)
+──────────────────────────────────────────
+  The app downloads a real 100,000-patient hospital dataset from Kaggle.
+  You need a free Kaggle account and API key to do this.
+
+  4a. Create a Kaggle account (free):
+        https://www.kaggle.com
+
+  4b. Generate your API token:
+        kaggle.com → click your profile picture (top right)
+        → Settings → API section → "Create New Token"
+        This downloads a file called kaggle.json
+
+  4c. Place kaggle.json at:
+        C:\Users\<YourUsername>\.kaggle\kaggle.json
+
+        If the .kaggle folder doesn't exist, create it manually.
+
+  4d. Verify it works by running in terminal:
+        kaggle datasets list
+
+      You should see a list of datasets — not an error.
+
+  ── ALTERNATIVE: Manual Download ──────────────────────────────────
+  If the Kaggle CLI gives trouble, download the file manually:
+
+    1. Go to: https://www.kaggle.com/datasets/brandao/diabetes
+    2. Click "Download" (requires Kaggle login)
+    3. Extract the zip — you want the file: diabetic_data.csv
+    4. Place it at:
+         d:\projects\analytics\Healthcare Project\ClinicalPulse\data\raw\diabetic_data.csv
+    5. The app will detect it automatically and skip the download step.
+  ──────────────────────────────────────────────────────────────────
+
+
+STEP 5 — (Optional) Add LLM API Key for AI Summaries
+───────────────────────────────────────────────────────
+  Create a file named exactly ".env" in the ClinicalPulse folder:
+
+    ClinicalPulse\
+    └── .env          <-- create this file
+
+  Open it in any text editor and add ONE line:
+
+    For Anthropic Claude:
+      ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxxxxxxxx
+
+    For OpenAI:
+      OPENAI_API_KEY=sk-xxxxxxxxxxxxxxxxxx
+
+  Without this, the RAG tab still works fully — it shows the
+  retrieved clinical note passages with citations instead of
+  an AI-generated narrative answer.
+
+
+STEP 6 — Run the Streamlit App
+────────────────────────────────
+  streamlit run app/streamlit_app.py
+
+  Your browser will open automatically at:
+    http://localhost:8501
+
+  If the browser doesn't open, copy that URL and paste it manually.
+
+
+WHAT HAPPENS ON FIRST RUN
+──────────────────────────
+  The app auto-initializes everything in sequence:
+
+  1. Kaggle Data Download (~1-2 minutes depending on connection)
+     Downloads the UCI Diabetes 130-US Hospitals dataset.
+     100,000 real patient encounters from 130 US hospitals (1999-2008).
+     File size: ~22 MB compressed.
+     Saves to: data/raw/diabetic_data.csv
+
+  2. Data Processing (~30 seconds)
+     Cleans and maps the Kaggle data:
+       - Age ranges → numeric midpoints
+       - ICD-9 diagnosis codes → DRG groups
+       - Discharge disposition IDs → readable labels
+       - Payer codes → insurance types
+     Builds patients.csv, admissions.csv, labs.csv
+     Saves to: data/raw/
+
+  3. MTSamples Note Scraping (~2-4 minutes)
+     Scrapes real de-identified clinical transcription notes from
+     mtsamples.com across 6 medical specialties:
+       Discharge Summary, Cardiology, Pulmonary, Nephrology,
+       Endocrinology, General Medicine
+     Assigns notes to patient encounters by diagnosis category.
+     Saves to: data/raw/notes.json
+
+  4. Feature Engineering (~10 seconds)
+     Builds a 50+ column ML feature matrix from real data:
+       lab procedure counts, medication counts, ER visit history,
+       A1c results, glucose levels, medication changes, etc.
+     Saves to: data/processed/features.csv
+
+  5. Model Training (~45 seconds)
+     Trains XGBoost readmission classifier on ~80,000 real encounters.
+     Computes SHAP explanations for interpretability.
+     Saves to: models/
+
+  6. RAG Index Building (~3-5 minutes)
+     Downloads sentence-transformer embedding model (~90 MB).
+     Chunks real MTSamples clinical notes by section.
+     Embeds and stores in ChromaDB vector database.
+     Saves to: chroma_db/
+
+  Total first-run time: approximately 8-12 minutes.
+  Every run after that starts in under 15 seconds (all cached).
+
+
+NAVIGATING THE DASHBOARD
+─────────────────────────
+  Tab 1 — EDA Dashboard
+    Use the sidebar to filter by DRG Group or Admission Year.
+    Charts update live based on your selection.
+    The correlation heatmap shows real clinical complexity metrics
+    (lab procedures, medications, ER visits, diagnoses) vs readmission.
+
+  Tab 2 — Risk Model
+    View model performance metrics trained on 100,000 real encounters.
+    ROC curve, SHAP feature importance, confusion matrix, risk tiers.
+
+  Tab 3 — RAG Query
+    Type any clinical question in the search box.
+    The system searches real MTSamples clinical transcription notes.
+    Filter by DRG Group for more targeted results.
+    Click example query buttons (Q1-Q5) for quick demos.
+
+  Tab 4 — Patient Deep-Dive
+    Select any Patient ID from the dropdown.
+    See risk gauge, SHAP waterfall, real lab metrics, clinical notes.
+    RAG-retrieved similar patient patterns at the bottom.
+
+
+COMMON ISSUES
+──────────────
+  "kaggle: command not found" or "kaggle is not recognized"
+    → Run: pip install kaggle
+    → Restart your terminal after installing
+
+  "401 - Unauthorized" when running kaggle datasets download
+    → Your kaggle.json is missing or in the wrong location
+    → Check: C:\Users\<YourUsername>\.kaggle\kaggle.json exists
+    → Or use the manual download option in Step 4
+
+  "FileNotFoundError: diabetic_data.csv"
+    → The Kaggle download failed — use the manual download fallback
+    → Place diabetic_data.csv in: data\raw\diabetic_data.csv
+
+  MTSamples scraping returns 0 notes
+    → The site may be temporarily unavailable
+    → The app still works — RAG tab will show "no passages found"
+    → Retry by deleting data\raw\notes.json and restarting the app
+
+  "ModuleNotFoundError: No module named 'langchain_chroma'"
+    → Run: pip install langchain-chroma
+
+  "ModuleNotFoundError: No module named 'langchain_huggingface'"
+    → Run: pip install langchain-huggingface
+
+  "ModuleNotFoundError: No module named 'beautifulsoup4'"
+    → Run: pip install beautifulsoup4
+
+  PowerShell script execution blocked
+    → Run: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+    → Then activate the venv again
+
+  Port 8501 already in use
+    → Run: streamlit run app/streamlit_app.py --server.port 8502
+
+  App is slow on first RAG query
+    → Normal — sentence-transformer model loads into memory once,
+      then subsequent queries are fast (<1 second).
+
+  Model training takes too long (large dataset)
+    → Edit src/data_loader.py line: load_all_data(sample_size=20000)
+    → Reduce sample_size to 10000 for faster training on weaker machines
+
+
+FILE STRUCTURE REFERENCE
+─────────────────────────
+  ClinicalPulse/
+  ├── app/
+  │   └── streamlit_app.py       ← Main dashboard (run this)
+  ├── src/
+  │   ├── data_loader.py         ← Kaggle download + MTSamples scraper
+  │   ├── feature_engineering.py ← ML feature preparation (real schema)
+  │   ├── model.py               ← XGBoost + SHAP
+  │   ├── eda.py                 ← Plotly chart functions
+  │   └── rag_pipeline.py        ← ChromaDB + LangChain RAG
+  ├── data/
+  │   ├── raw/                   ← Real Kaggle CSV + MTSamples notes JSON
+  │   └── processed/             ← Feature matrix CSV
+  ├── models/                    ← Saved XGBoost model + SHAP explainer
+  ├── chroma_db/                 ← Persistent ChromaDB vector index
+  ├── .env                       ← (Optional) LLM API keys
+  └── requirements.txt
+
+============================================================
